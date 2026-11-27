@@ -10,7 +10,6 @@ import user1Img from '../assets/user1.png';
 import user2Img from '../assets/user2.png';
 import exitBtnSvg from '../assets/ExitButton.svg';
 import answerImg from '../assets/answer.png';
-import error404Img from '../assets/404.png';
 
 // Celebration assets
 import celebrationRobotsImg from '../../Celebration/Celebration/assets/celbr.png';
@@ -20,6 +19,8 @@ import fireworksAudioUrl from '../../Celebration/Celebration/fireworks.mp3';
 import resultsPanelArt from '../assets/results-panel-empty.png';
 import celebrationTitleImg from '../../ResultsPanel/ResultsPanel/assets/good.png';
 import retryButtonImg from '../assets/retry.png';
+
+let hasPreloadedCore = false;
 
 /**
  * Preloads a single image and decodes it into memory if supported
@@ -68,7 +69,6 @@ export const CORE_ASSETS = {
     descriptionImg,
     startButtonImg,
     exitButtonImg,
-    error404Img,
   ],
   gameplay: [
     user1Img,
@@ -89,41 +89,61 @@ export const CORE_ASSETS = {
 };
 
 /**
- * Preload all core screen assets ahead of time (Welcome Screen, Celebration, Results Panel)
+ * Staged preloading: Welcome first -> Gameplay -> Celebration & Results in idle time
  */
 export async function preloadAllCoreAssets(): Promise<void> {
+  if (hasPreloadedCore || typeof window === 'undefined') return;
+  hasPreloadedCore = true;
+
   try {
-    const allImages = [
-      ...CORE_ASSETS.welcome,
-      ...CORE_ASSETS.gameplay,
-      ...CORE_ASSETS.celebration.images,
-      ...CORE_ASSETS.results,
-    ];
+    await Promise.allSettled(CORE_ASSETS.welcome.map(preloadImage));
 
-    const imagePromises = allImages.map(preloadImage);
-    const audioPromises = CORE_ASSETS.celebration.audio.map(preloadAudio);
+    const preloadSecondary = () => {
+      [...CORE_ASSETS.gameplay, ...CORE_ASSETS.celebration.images, ...CORE_ASSETS.results].forEach((src) => {
+        void preloadImage(src);
+      });
+      CORE_ASSETS.celebration.audio.forEach((src) => {
+        void preloadAudio(src);
+      });
+    };
 
-    await Promise.allSettled([...imagePromises, ...audioPromises]);
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(preloadSecondary, { timeout: 2000 });
+    } else {
+      setTimeout(preloadSecondary, 1000);
+    }
   } catch (err) {
     console.warn('Asset preloading completed with minor issues:', err);
   }
 }
 
 /**
- * Preload dynamic question media (images & audio)
+ * Progressive question media preload (first 2 immediately, remaining in idle time)
  */
 export function preloadQuestionAssets(
   questions: Array<{ imageUrl?: string | null; audioUrl?: string | null; apiAudioUrl?: string | null; options?: Array<{ imageUrl?: string | null; audioUrl?: string | null }> }>
 ): void {
-  for (const q of questions) {
-    if (q.imageUrl) preloadImage(q.imageUrl);
-    if (q.audioUrl) preloadAudio(q.audioUrl);
-    if (q.apiAudioUrl && q.apiAudioUrl !== q.audioUrl) preloadAudio(q.apiAudioUrl);
-    if (Array.isArray(q.options)) {
-      for (const opt of q.options) {
-        if (opt?.imageUrl) preloadImage(opt.imageUrl);
-        if (opt?.audioUrl) preloadAudio(opt.audioUrl);
+  const preloadBatch = (list: typeof questions) => {
+    for (const q of list) {
+      if (q.imageUrl) void preloadImage(q.imageUrl);
+      if (q.audioUrl) void preloadAudio(q.audioUrl);
+      if (q.apiAudioUrl && q.apiAudioUrl !== q.audioUrl) void preloadAudio(q.apiAudioUrl);
+      if (Array.isArray(q.options)) {
+        for (const opt of q.options) {
+          if (opt?.imageUrl) void preloadImage(opt.imageUrl);
+          if (opt?.audioUrl) void preloadAudio(opt.audioUrl);
+        }
       }
+    }
+  };
+
+  preloadBatch(questions.slice(0, 2));
+  if (questions.length > 2 && typeof window !== 'undefined') {
+    const rest = questions.slice(2);
+    if ('requestIdleCallback' in window) {
+      window.requestIdleCallback(() => preloadBatch(rest), { timeout: 2500 });
+    } else {
+      setTimeout(() => preloadBatch(rest), 1200);
     }
   }
 }

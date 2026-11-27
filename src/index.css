@@ -27,12 +27,7 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-@font-face {
-  font-family: 'FontGame';
-  src: url('./assets/FontGame.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
-}
+/* FontGame.ttf removed; Google Fonts are loaded via index.html */
 
 * {
   box-sizing: border-box;

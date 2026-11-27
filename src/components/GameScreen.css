@@ -5,7 +5,7 @@
   height: 100dvh;
   min-height: 0;
   width: 100%;
-  background-image: url('../assets/BG.png');
+  background-image: var(--game-bg-url);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -35,6 +35,14 @@
   position: relative;
   z-index: 2;
   flex: 1;
+}
+
+.arena,
+.arena *,
+.game-header,
+.game-header *,
+.answer-feedback-card {
+  font-family: 'Scheherazade New', serif !important;
 }
 
 /* .arena-left and .arena-right removed */
